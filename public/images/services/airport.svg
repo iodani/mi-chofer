@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 270" fill="none">
+  <rect width="480" height="270" fill="#FFF7ED"/>
+  <ellipse cx="240" cy="226" rx="185" ry="12" fill="#FED7AA"/>
+  <!-- Avión -->
+  <path d="M342 54L392 40L376 62L396 74L368 72L354 86L354 66L336 60L342 54Z" fill="#FB923C"/>
+  <path d="M295 82C315 74 332 68 345 64" stroke="#FDBA74" stroke-width="3" stroke-linecap="round" stroke-dasharray="6 6"/>
+  <!-- Sedán Naranja -->
+  <path d="M74 186C74 167 88 151 112 146L158 112C171 102 188 99 210 99H292C314 99 334 109 349 127L371 151C391 155 402 168 402 186V205C402 212 396 218 388 218H88C80 218 74 212 74 205V186Z" fill="#F97316"/>
+  <path d="M74 196H402V207C402 213 396 218 388 218H88C80 218 74 213 74 207V196Z" fill="#EA580C"/>
+  <path d="M165 143L188 114C193 108 200 106 211 106H243V143H165Z" fill="#BAE6FD"/>
+  <path d="M252 106H290C306 106 319 112 330 127L343 143H252V106Z" fill="#BAE6FD"/>
+  <rect x="80" y="164" width="24" height="12" rx="4" fill="#FEF08A"/>
+  <circle cx="140" cy="218" r="25" fill="#0F172A"/>
+  <circle cx="140" cy="218" r="12" fill="#CBD5E1"/>
+  <circle cx="332" cy="218" r="25" fill="#0F172A"/>
+  <circle cx="332" cy="218" r="12" fill="#CBD5E1"/>
+  <!-- Maleta -->
+  <rect x="408" y="162" width="38" height="56" rx="8" fill="#0F172A"/>
+  <rect x="420" y="142" width="14" height="20" rx="4" stroke="#0F172A" stroke-width="3.5"/>
+  <rect x="416" y="178" width="22" height="6" rx="3" fill="#F97316"/>
+</svg>
