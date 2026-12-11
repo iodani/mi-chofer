@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getAvailableSlots } from "@/features/availability/engine";
 import { createBookingSchema } from "@/features/booking/schemas";
+import { notifyAppointmentLifecycle } from "@/features/notifications/email-service";
 
 export async function GET(request: Request) {
   try {
@@ -219,6 +220,11 @@ export async function POST(request: Request) {
       }
       throw insertError;
     }
+
+    await notifyAppointmentLifecycle({
+      appointmentId: appointment.id,
+      event: "created",
+    });
 
     return NextResponse.json({ appointment }, { status: 201 });
   } catch {

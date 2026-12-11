@@ -3,6 +3,8 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getAvailableSlots } from "@/features/availability/engine";
 import { clientAppointmentPatchSchema } from "@/features/booking/schemas";
+import { deleteGoogleCalendarEvent } from "@/features/notifications/google-calendar";
+import { notifyAppointmentLifecycle } from "@/features/notifications/email-service";
 
 export async function PATCH(
   request: Request,
@@ -60,6 +62,13 @@ export async function PATCH(
     const input = parsed.data;
 
     if (input.action === "cancel") {
+      if (appointment.google_calendar_event_id) {
+        await deleteGoogleCalendarEvent(
+          appointment.business_id,
+          appointment.google_calendar_event_id
+        );
+      }
+
       const { data: updated, error: updateError } = await admin
         .from("appointments")
         .update({
@@ -72,6 +81,12 @@ export async function PATCH(
         .single();
 
       if (updateError) throw updateError;
+
+      await notifyAppointmentLifecycle({
+        appointmentId: updated.id,
+        event: "cancelled",
+      });
+
       return NextResponse.json({ appointment: updated });
     }
 
@@ -87,6 +102,13 @@ export async function PATCH(
       return NextResponse.json(
         { error: "El nuevo horario elegido ya no está disponible." },
         { status: 409 }
+      );
+    }
+
+    if (appointment.google_calendar_event_id) {
+      await deleteGoogleCalendarEvent(
+        appointment.business_id,
+        appointment.google_calendar_event_id
       );
     }
 
