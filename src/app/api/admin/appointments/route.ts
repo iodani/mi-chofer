@@ -19,8 +19,8 @@ export async function GET(request: Request) {
     const tz = business.timezone || "America/New_York";
     const { searchParams } = new URL(request.url);
 
-    const tab = searchParams.get("tab") || "pending"; // pending | agenda | history
-    const range = searchParams.get("range") || "week"; // today | week | all
+    const tab = searchParams.get("tab") || "pending";
+    const range = searchParams.get("range") || "all";
     const rawSearch = (searchParams.get("search") || "")
       .replace(/[,()%*]/g, "")
       .trim();
@@ -78,7 +78,6 @@ export async function GET(request: Request) {
 
     if (error) throw error;
 
-    // KPIs ligeros para la cabecera de /admin
     const todayKey = formatInTimeZone(new Date(), tz, "yyyy-MM-dd");
     const todayStart = fromZonedTime(`${todayKey} 00:00:00`, tz).toISOString();
     const todayEnd = fromZonedTime(`${todayKey} 23:59:59`, tz).toISOString();
@@ -181,7 +180,7 @@ export async function POST(request: Request) {
       .eq("id", input.serviceId)
       .single();
 
-    const eventId = await createGoogleCalendarEvent({
+    const calRes = await createGoogleCalendarEvent({
       businessId: business.id,
       summary: `${srv?.name || "Traslado"} · ${input.clientName}`,
       description: [
@@ -214,7 +213,7 @@ export async function POST(request: Request) {
         end_at: slot.endAt,
         occupied_until: slot.occupiedUntil,
         status: "confirmed",
-        google_calendar_event_id: eventId,
+        google_calendar_event_id: calRes.eventId,
         metadata: {
           pickup_address: input.pickupAddress || "Coordinado por teléfono",
           dropoff_address: input.dropoffAddress || "Coordinado por teléfono",
@@ -241,7 +240,13 @@ export async function POST(request: Request) {
       });
     }
 
-    return NextResponse.json({ appointment }, { status: 201 });
+    return NextResponse.json(
+      {
+        appointment,
+        calendarWarning: calRes.ok ? undefined : calRes.error,
+      },
+      { status: 201 }
+    );
   } catch {
     return NextResponse.json(
       { error: "Error creando reserva manual." },

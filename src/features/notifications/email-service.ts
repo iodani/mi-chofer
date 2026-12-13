@@ -1,4 +1,5 @@
 import { Resend } from "resend";
+import nodemailer from "nodemailer";
 import { formatInTimeZone } from "date-fns-tz";
 import { es } from "date-fns/locale";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -23,6 +24,77 @@ interface DispatchParams {
 const resend = process.env.RESEND_API_KEY
   ? new Resend(process.env.RESEND_API_KEY)
   : null;
+
+async function sendViaResend(params: DispatchParams): Promise<{
+  ok: boolean;
+  messageId?: string;
+  error?: string;
+}> {
+  if (!resend) {
+    return { ok: false, error: "RESEND_API_KEY no configurada" };
+  }
+  try {
+    const fromAddress =
+      process.env.EMAIL_FROM || "Mi Chofer <onboarding@resend.dev>";
+
+    const { data, error } = await resend.emails.send({
+      from: fromAddress,
+      to: params.recipientEmail!,
+      subject: params.subject,
+      html: params.htmlBody,
+    });
+
+    if (error) {
+      return { ok: false, error: `Resend: ${error.message}` };
+    }
+    return { ok: true, messageId: `resend:${data?.id ?? "ok"}` };
+  } catch (err) {
+    return {
+      ok: false,
+      error: `Resend: ${err instanceof Error ? err.message : "Error"}`,
+    };
+  }
+}
+
+async function sendViaNodemailer(params: DispatchParams): Promise<{
+  ok: boolean;
+  messageId?: string;
+  error?: string;
+}> {
+  const gmailUser = process.env.GMAIL_USER;
+  const gmailPass = process.env.GMAIL_APP_PASSWORD;
+
+  if (!gmailUser || !gmailPass) {
+    return {
+      ok: false,
+      error: "Nodemailer: GMAIL_USER o GMAIL_APP_PASSWORD no configuradas",
+    };
+  }
+
+  try {
+    const transporter = nodemailer.createTransport({
+      service: "gmail",
+      auth: {
+        user: gmailUser,
+        pass: gmailPass,
+      },
+    });
+
+    const info = await transporter.sendMail({
+      from: `Mi Chofer <${gmailUser}>`,
+      to: params.recipientEmail!,
+      subject: params.subject,
+      html: params.htmlBody,
+    });
+
+    return { ok: true, messageId: `nodemailer:${info.messageId}` };
+  } catch (err) {
+    return {
+      ok: false,
+      error: `Nodemailer: ${err instanceof Error ? err.message : "Error"}`,
+    };
+  }
+}
 
 export async function dispatchEmailNotification(params: DispatchParams) {
   if (!params.recipientEmail) {
@@ -60,54 +132,56 @@ export async function dispatchEmailNotification(params: DispatchParams) {
     await admin.from("notification_logs").update({ attempts }).eq("id", logId);
   }
 
-  if (!resend) {
-    if (logId) {
-      await admin
-        .from("notification_logs")
-        .update({
-          status: "failed",
-          error_message: "RESEND_API_KEY no configurada",
-        })
-        .eq("id", logId);
-    }
-    return { ok: false, error: "RESEND_API_KEY no configurada" };
-  }
-
-  try {
-    const fromAddress =
-      process.env.EMAIL_FROM || "Mi Chofer <onboarding@resend.dev>";
-
-    const { data, error } = await resend.emails.send({
-      from: fromAddress,
-      to: params.recipientEmail,
-      subject: params.subject,
-      html: params.htmlBody,
-    });
-
-    if (error) throw new Error(error.message);
-
+  // 1. Intento principal con Resend
+  const resendAttempt = await sendViaResend(params);
+  if (resendAttempt.ok) {
     if (logId) {
       await admin
         .from("notification_logs")
         .update({
           status: "sent",
-          provider_message_id: data?.id ?? null,
+          provider_message_id: resendAttempt.messageId ?? null,
           error_message: null,
           sent_at: new Date().toISOString(),
         })
         .eq("id", logId);
     }
     return { ok: true };
-  } catch (err) {
-    const message = err instanceof Error ? err.message : "Error enviando email";
+  }
+
+  // 2. Fallback automático con Nodemailer (Gmail)
+  const mailerAttempt = await sendViaNodemailer(params);
+  if (mailerAttempt.ok) {
     if (logId) {
       await admin
         .from("notification_logs")
-        .update({ status: "failed", error_message: message })
+        .update({
+          status: "sent",
+          provider_message_id: mailerAttempt.messageId ?? null,
+          error_message: null,
+          sent_at: new Date().toISOString(),
+        })
         .eq("id", logId);
     }
-    return { ok: false, error: message };
+    return { ok: true };
   }
+
+  // 3. Ambos fallaron -> guardar ambos errores en el log
+  const combinedError = [resendAttempt.error, mailerAttempt.error]
+    .filter(Boolean)
+    .join(" | ");
+
+  if (logId) {
+    await admin
+      .from("notification_logs")
+      .update({
+        status: "failed",
+        error_message: combinedError,
+      })
+      .eq("id", logId);
+  }
+
+  return { ok: false, error: combinedError };
 }
 
 export async function notifyAppointmentLifecycle(params: {

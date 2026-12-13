@@ -58,10 +58,12 @@ export async function PATCH(
       updatePayload.cancellation_reason = reason;
     }
 
+    let calendarWarning: string | undefined;
+
     if (action === "confirm" && !appointment.google_calendar_event_id) {
       const meta = (appointment.metadata as Record<string, unknown>) || {};
       const serviceName = appointment.services?.name || "Traslado VIP";
-      const eventId = await createGoogleCalendarEvent({
+      const calRes = await createGoogleCalendarEvent({
         businessId: business.id,
         summary: `${serviceName} · ${appointment.client_name}`,
         description: [
@@ -81,8 +83,10 @@ export async function PATCH(
         attendeeEmail: appointment.client_email,
       });
 
-      if (eventId) {
-        updatePayload.google_calendar_event_id = eventId;
+      if (calRes.ok && calRes.eventId) {
+        updatePayload.google_calendar_event_id = calRes.eventId;
+      } else if (!calRes.ok) {
+        calendarWarning = calRes.error;
       }
     }
 
@@ -115,7 +119,10 @@ export async function PATCH(
       });
     }
 
-    return NextResponse.json({ appointment: updated });
+    return NextResponse.json({
+      appointment: updated,
+      calendarWarning,
+    });
   } catch {
     return NextResponse.json(
       { error: "Error actualizando la reserva." },

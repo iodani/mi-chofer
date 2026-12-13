@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { syncPendingCalendarEvents } from "@/features/notifications/google-calendar";
 
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
@@ -52,16 +53,24 @@ export async function GET(request: Request) {
     Date.now() + (tokens.expires_in || 3600) * 1000
   ).toISOString();
 
-  await admin.from("business_integrations").upsert(
-    {
-      business_id: business.id,
-      google_calendar_id: "primary",
-      google_access_token: tokens.access_token,
-      google_refresh_token: tokens.refresh_token,
-      google_token_expires_at: expiresAt,
-    },
-    { onConflict: "business_id" }
-  );
+  const payload: Record<string, unknown> = {
+    business_id: business.id,
+    google_calendar_id: "primary",
+    google_access_token: tokens.access_token,
+    google_token_expires_at: expiresAt,
+  };
 
-  return NextResponse.redirect(`${origin}/admin?calendar=connected`);
+  if (tokens.refresh_token) {
+    payload.google_refresh_token = tokens.refresh_token;
+  }
+
+  await admin
+    .from("business_integrations")
+    .upsert(payload, { onConflict: "business_id" });
+
+  const { syncedCount } = await syncPendingCalendarEvents(business.id);
+
+  return NextResponse.redirect(
+    `${origin}/admin?calendar=connected&synced=${syncedCount}`
+  );
 }

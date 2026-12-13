@@ -1,8 +1,9 @@
 import { redirect } from "next/navigation";
 import { formatInTimeZone } from "date-fns-tz";
-import { CalendarCheck2, Car } from "lucide-react";
+import { CalendarCheck2, CalendarX2, Car } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { verifyGoogleCalendarConnection } from "@/features/notifications/google-calendar";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { AdminAppointmentsPanel } from "@/features/admin/components/admin-appointments-panel";
 import {
@@ -23,7 +24,12 @@ const DAY_LABELS = [
   "Sábado",
 ];
 
-export default async function AdminPage() {
+export default async function AdminPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ calendar?: string; synced?: string }>;
+}) {
+  const { calendar, synced } = await searchParams;
   const supabase = await createClient();
   const {
     data: { user },
@@ -43,13 +49,9 @@ export default async function AdminPage() {
   const tz = business.timezone || "America/New_York";
   const todayKey = formatInTimeZone(new Date(), tz, "yyyy-MM-dd");
 
-  const [{ data: integration }, { data: services }, { data: resource }] =
+  const [calendarHealth, { data: services }, { data: resource }] =
     await Promise.all([
-      adminClient
-        .from("business_integrations")
-        .select("google_refresh_token")
-        .eq("business_id", business.id)
-        .single(),
+      verifyGoogleCalendarConnection(business.id),
       adminClient
         .from("services")
         .select("id, name, duration_minutes")
@@ -81,7 +83,7 @@ export default async function AdminPage() {
     };
   });
 
-  const isCalendarConnected = !!integration?.google_refresh_token;
+  const isCalendarConnected = calendarHealth.connected;
 
   return (
     <div className="space-y-6">
@@ -96,18 +98,36 @@ export default async function AdminPage() {
 
         <a
           href="/api/admin/google-calendar/connect"
-          className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-800 shadow-xs hover:border-orange-400"
+          className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-semibold shadow-xs transition-colors ${
+            isCalendarConnected
+              ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+              : "border-red-200 bg-red-50 text-red-700 hover:bg-red-100"
+          }`}
         >
-          <CalendarCheck2
-            className={`h-4 w-4 ${
-              isCalendarConnected ? "text-emerald-600" : "text-orange-600"
-            }`}
-          />
+          {isCalendarConnected ? (
+            <CalendarCheck2 className="h-4 w-4 text-emerald-600" />
+          ) : (
+            <CalendarX2 className="h-4 w-4 text-red-600" />
+          )}
           {isCalendarConnected
             ? "Calendar conectado"
-            : "Conectar Google Calendar"}
+            : "Calendar desconectado · Reconectar"}
         </a>
       </div>
+
+      {calendar === "connected" && (
+        <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-800 sm:text-sm">
+          Google Calendar conectado correctamente.
+          {Number(synced) > 0 &&
+            ` Se sincronizaron automáticamente ${synced} reserva(s) futura(s) pendiente(s).`}
+        </div>
+      )}
+
+      {calendar === "error" && (
+        <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-medium text-red-700 sm:text-sm">
+          No se pudo conectar con Google Calendar. Inténtalo de nuevo.
+        </div>
+      )}
 
       <Tabs defaultValue="appointments" className="space-y-5">
         <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1 rounded-2xl bg-slate-200/70 p-1">

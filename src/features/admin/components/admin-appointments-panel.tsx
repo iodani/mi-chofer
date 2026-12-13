@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   useQuery,
   useMutation,
@@ -124,25 +125,24 @@ export function AdminAppointmentsPanel({
   maxAdvanceDays,
   services,
 }: Props) {
+  const router = useRouter();
   const queryClient = useQueryClient();
   const isMobile = useIsMobile();
 
   const [tab, setTab] = useState<"pending" | "agenda" | "history">("pending");
-  const [range, setRange] = useState<"today" | "week" | "all">("week");
+  const [range, setRange] = useState<"today" | "week" | "all">("all");
   const [search, setSearch] = useState("");
   const [sortBy, setSortBy] = useState<"start_at" | "created_at">("start_at");
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("asc");
   const [page, setPage] = useState(1);
   const [realtimeConnected, setRealtimeConnected] = useState(false);
 
-  // AlertDialog para Rechazar / Cancelar con motivo
   const [reasonTarget, setReasonTarget] = useState<{
     appt: AdminAppointment;
     action: "reject" | "cancel";
   } | null>(null);
   const [actionReason, setActionReason] = useState("");
 
-  // Drawer / Dialog para Reserva Manual
   const [manualOpen, setManualOpen] = useState(false);
   const today = startOfDay(new Date());
   const maxDate = addDays(today, maxAdvanceDays);
@@ -156,7 +156,6 @@ export function AdminAppointmentsPanel({
   const [mDropoff, setMDropoff] = useState("");
   const [mNotes, setMNotes] = useState("");
 
-  // WebSocket Supabase Realtime -> invalida TanStack Query al instante
   useEffect(() => {
     const supabase = createClient();
     const channel = supabase
@@ -240,17 +239,21 @@ export function AdminAppointmentsPanel({
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Error actualizando turno");
-      return json;
+      return json as { calendarWarning?: string };
     },
-    onSuccess: (_data, vars) => {
+    onSuccess: (res, vars) => {
       const labels: Record<string, string> = {
-        confirm: "Reserva aprobada y agendada.",
+        confirm: "Reserva aprobada.",
         reject: "Solicitud rechazada.",
         cancel: "Reserva cancelada.",
         complete: "Viaje marcado como completado.",
         no_show: "Marcado como no asistió.",
       };
       toast.success(labels[vars.action] || "Actualizado.");
+      if (res.calendarWarning) {
+        toast.warning(res.calendarWarning);
+        router.refresh(); // Actualiza el indicador rojo/verde arriba
+      }
       setReasonTarget(null);
       setActionReason("");
       queryClient.invalidateQueries({ queryKey: ["admin-appointments"] });
@@ -280,10 +283,14 @@ export function AdminAppointmentsPanel({
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "No se pudo agendar.");
-      return json;
+      return json as { calendarWarning?: string };
     },
-    onSuccess: () => {
+    onSuccess: (res) => {
       toast.success("Reserva manual confirmada en tu agenda.");
+      if (res.calendarWarning) {
+        toast.warning(res.calendarWarning);
+        router.refresh();
+      }
       setManualOpen(false);
       setMStartAt("");
       setMName("");
@@ -553,9 +560,9 @@ export function AdminAppointmentsPanel({
             }}
             className="h-9 rounded-xl border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700"
           >
+            <option value="all">Todos</option>
             <option value="today">Hoy</option>
             <option value="week">Próximos 7 días</option>
-            <option value="all">Todos</option>
           </select>
         )}
 
@@ -684,7 +691,6 @@ export function AdminAppointmentsPanel({
                   )}
                 </div>
 
-                {/* CONTACTO */}
                 <div className="flex flex-wrap gap-2">
                   <a
                     href={`tel:${appt.client_phone}`}
@@ -704,7 +710,6 @@ export function AdminAppointmentsPanel({
                   </a>
                 </div>
 
-                {/* ACCIONES */}
                 {appt.status === "pending_approval" && (
                   <div className="flex gap-2 pt-1">
                     <Button
@@ -790,7 +795,6 @@ export function AdminAppointmentsPanel({
         </div>
       )}
 
-      {/* PAGINACIÓN */}
       {totalPages > 1 && (
         <Pagination className="pt-2">
           <PaginationContent>
@@ -836,7 +840,6 @@ export function AdminAppointmentsPanel({
         </Pagination>
       )}
 
-      {/* ALERTDIALOG RECHAZO / CANCELACIÓN */}
       <AlertDialog
         open={!!reasonTarget}
         onOpenChange={(open) => {
@@ -889,7 +892,6 @@ export function AdminAppointmentsPanel({
         </AlertDialogContent>
       </AlertDialog>
 
-      {/* DRAWER / DIALOG RESERVA MANUAL */}
       {isMobile ? (
         <Drawer open={manualOpen} onOpenChange={setManualOpen}>
           <DrawerContent className="flex max-h-[90vh] flex-col">
