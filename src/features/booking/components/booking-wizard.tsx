@@ -14,8 +14,9 @@ import {
   CheckCircle2,
   Clock,
   Loader2,
-  MapPin,
   Plane,
+  Plus,
+  Trash2,
   Users,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -26,6 +27,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { PhoneInput } from "@/components/shared/phone-input";
+import {
+  AddressAutocomplete,
+  type AddressValue,
+} from "@/components/shared/address-autocomplete";
 import type { PublicService } from "@/features/business/types";
 import { cn } from "@/lib/utils";
 
@@ -45,13 +50,18 @@ interface Props {
   defaultPhone: string;
 }
 
-function formatPrice(cents: number | null, currency: string | null) {
-  if (!cents) return "Consultar";
-  return new Intl.NumberFormat("en-US", {
+function formatServicePrice(srv: PublicService) {
+  if (!srv.price_cents) return "Consultar";
+  const formatted = new Intl.NumberFormat("en-US", {
     style: "currency",
-    currency: currency || "USD",
+    currency: srv.currency || "USD",
     maximumFractionDigits: 0,
-  }).format(cents / 100);
+  }).format(srv.price_cents / 100);
+
+  if (srv.pricing_mode && srv.pricing_mode !== "fixed") {
+    return `Desde ${formatted}`;
+  }
+  return formatted;
 }
 
 export function BookingWizard({
@@ -82,8 +92,17 @@ export function BookingWizard({
 
   const [clientName, setClientName] = useState(defaultName);
   const [clientPhone, setClientPhone] = useState(defaultPhone);
-  const [pickupAddress, setPickupAddress] = useState("");
-  const [dropoffAddress, setDropoffAddress] = useState("");
+  const [pickup, setPickup] = useState<AddressValue>({
+    address: "",
+    lat: null,
+    lng: null,
+  });
+  const [dropoff, setDropoff] = useState<AddressValue>({
+    address: "",
+    lat: null,
+    lng: null,
+  });
+  const [stops, setStops] = useState<AddressValue[]>([]);
   const [flightNumber, setFlightNumber] = useState("");
   const [passengers, setPassengers] = useState("1");
   const [clientNotes, setClientNotes] = useState("");
@@ -93,7 +112,6 @@ export function BookingWizard({
   const dateKey = selectedDateObj ? format(selectedDateObj, "yyyy-MM-dd") : "";
   const selectedService = services.find((s) => s.id === selectedServiceId);
 
-  // TanStack Query para consultar horarios con caché por [serviceId, dateKey]
   const { data: availability, isLoading: loadingSlots } = useQuery({
     queryKey: ["availability", businessSlug, selectedServiceId, dateKey],
     queryFn: async () => {
@@ -126,8 +144,23 @@ export function BookingWizard({
           startAt: selectedSlot.startAt,
           clientName,
           clientPhone,
-          pickupAddress,
-          dropoffAddress,
+          pickupAddress: pickup.address,
+          pickupCoords:
+            pickup.lat !== null && pickup.lng !== null
+              ? { lat: pickup.lat, lng: pickup.lng }
+              : null,
+          dropoffAddress: dropoff.address,
+          dropoffCoords:
+            dropoff.lat !== null && dropoff.lng !== null
+              ? { lat: dropoff.lat, lng: dropoff.lng }
+              : null,
+          stops: stops
+            .filter((s) => s.address.trim().length >= 3)
+            .map((s) => ({
+              address: s.address.trim(),
+              lat: s.lat,
+              lng: s.lng,
+            })),
           flightNumber,
           passengers,
           clientNotes,
@@ -149,7 +182,6 @@ export function BookingWizard({
     },
   });
 
-  // PANTALLA DE CONFIRMACIÓN
   if (createdId) {
     return (
       <Card className="rounded-3xl border-emerald-200 bg-white shadow-xs">
@@ -187,11 +219,22 @@ export function BookingWizard({
             </p>
             <p>
               <span className="text-slate-500">Recogida:</span>{" "}
-              <strong>{pickupAddress}</strong>
+              <strong>{pickup.address}</strong>
             </p>
+            {stops.filter((s) => s.address.trim()).length > 0 && (
+              <p>
+                <span className="text-slate-500">Paradas:</span>{" "}
+                <strong>
+                  {stops
+                    .map((s) => s.address.trim())
+                    .filter(Boolean)
+                    .join(" → ")}
+                </strong>
+              </p>
+            )}
             <p>
               <span className="text-slate-500">Destino:</span>{" "}
-              <strong>{dropoffAddress}</strong>
+              <strong>{dropoff.address}</strong>
             </p>
           </div>
 
@@ -264,7 +307,7 @@ export function BookingWizard({
           })}
         </div>
 
-        {/* PASO 1: ELEGIR SERVICIO */}
+        {/* PASO 1 */}
         {step === 1 && (
           <m.div
             key="step-1"
@@ -295,7 +338,7 @@ export function BookingWizard({
                         {srv.name}
                       </span>
                       <span className="text-lg font-bold text-orange-600">
-                        {formatPrice(srv.price_cents, srv.currency)}
+                        {formatServicePrice(srv)}
                       </span>
                     </div>
                     <p className="mt-1 text-sm text-slate-600">
@@ -323,7 +366,7 @@ export function BookingWizard({
           </m.div>
         )}
 
-        {/* PASO 2: CALENDAR DE SHADCN + HORARIOS LIBRES */}
+        {/* PASO 2 */}
         {step === 2 && (
           <m.div
             key="step-2"
@@ -426,7 +469,7 @@ export function BookingWizard({
           </m.div>
         )}
 
-        {/* PASO 3: DATOS DEL TRASLADO Y RESUMEN */}
+        {/* PASO 3: PHOTON AUTOCOMPLETE + PARADAS INTERMEDIAS */}
         {step === 3 && (
           <m.form
             key="step-3"
@@ -462,35 +505,73 @@ export function BookingWizard({
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label htmlFor="pickup" className="flex items-center gap-1.5">
-                    <MapPin className="h-3.5 w-3.5 text-orange-600" />
-                    Dirección de recogida *
-                  </Label>
-                  <Input
+                  <Label htmlFor="pickup">Dirección de recogida *</Label>
+                  <AddressAutocomplete
                     id="pickup"
                     required
-                    value={pickupAddress}
-                    onChange={(e) => setPickupAddress(e.target.value)}
-                    placeholder="Ej: Hotel Brickell, 123 Main St"
-                    className="h-10 rounded-xl bg-white"
+                    value={pickup}
+                    onChange={setPickup}
+                    placeholder="Busca calle, hotel o aeropuerto..."
+                    iconColorClass="text-orange-600"
                   />
                 </div>
 
-                <div className="space-y-1.5">
-                  <Label
-                    htmlFor="dropoff"
-                    className="flex items-center gap-1.5"
+                {/* PARADAS INTERMEDIAS OPCIONALES */}
+                {stops.map((stop, idx) => (
+                  <div key={idx} className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <Label>Parada intermedia #{idx + 1}</Label>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setStops((prev) => prev.filter((_, i) => i !== idx))
+                        }
+                        className="inline-flex items-center gap-1 text-xs text-red-600 hover:underline"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                        Quitar
+                      </button>
+                    </div>
+                    <AddressAutocomplete
+                      value={stop}
+                      onChange={(next) => {
+                        setStops((prev) =>
+                          prev.map((item, i) => (i === idx ? next : item))
+                        );
+                      }}
+                      placeholder="Dirección de parada..."
+                      iconColorClass="text-amber-500"
+                    />
+                  </div>
+                ))}
+
+                {stops.length < 5 && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() =>
+                      setStops((prev) => [
+                        ...prev,
+                        { address: "", lat: null, lng: null },
+                      ])
+                    }
+                    className="rounded-full text-xs"
                   >
-                    <MapPin className="h-3.5 w-3.5 text-emerald-600" />
-                    Dirección de destino *
-                  </Label>
-                  <Input
+                    <Plus className="mr-1 h-3.5 w-3.5 text-orange-600" />
+                    Agregar parada intermedia
+                  </Button>
+                )}
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="dropoff">Dirección de destino *</Label>
+                  <AddressAutocomplete
                     id="dropoff"
                     required
-                    value={dropoffAddress}
-                    onChange={(e) => setDropoffAddress(e.target.value)}
-                    placeholder="Ej: Aeropuerto Internacional (MIA)"
-                    className="h-10 rounded-xl bg-white"
+                    value={dropoff}
+                    onChange={setDropoff}
+                    placeholder="Busca tu destino..."
+                    iconColorClass="text-emerald-600"
                   />
                 </div>
 
@@ -545,7 +626,6 @@ export function BookingWizard({
               </CardContent>
             </Card>
 
-            {/* RESUMEN */}
             <div className="space-y-1 rounded-2xl bg-slate-900 p-4 text-sm text-white">
               <p className="text-xs font-semibold tracking-wider text-orange-400 uppercase">
                 Resumen · {businessName}

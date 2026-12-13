@@ -45,7 +45,7 @@ export async function GET(request: Request) {
     if (tab === "pending") {
       query = query.eq("status", "pending_approval");
     } else if (tab === "agenda") {
-      query = query.eq("status", "confirmed");
+      query = query.in("status", ["confirmed", "in_progress"]);
       const now = new Date();
       const todayKey = formatInTimeZone(now, tz, "yyyy-MM-dd");
       if (range === "today") {
@@ -59,7 +59,11 @@ export async function GET(request: Request) {
         query = query.gte("start_at", start).lte("start_at", end);
       }
     } else {
-      query = query.not("status", "in", '("pending_approval","confirmed")');
+      query = query.not(
+        "status",
+        "in",
+        '("pending_approval","confirmed","in_progress")'
+      );
     }
 
     if (rawSearch) {
@@ -93,7 +97,7 @@ export async function GET(request: Request) {
           .from("appointments")
           .select("id", { count: "exact", head: true })
           .eq("business_id", business.id)
-          .eq("status", "confirmed")
+          .in("status", ["confirmed", "in_progress"])
           .gte("start_at", todayStart)
           .lte("start_at", todayEnd),
       ]);
@@ -106,12 +110,14 @@ export async function GET(request: Request) {
         start_at: row.start_at,
         end_at: row.end_at,
         status: row.status,
+        source: row.source,
         client_name: row.client_name,
         client_phone: row.client_phone,
         client_email: row.client_email,
         cancellation_reason: row.cancellation_reason,
         service_name: srv?.name ?? "Servicio",
         duration_minutes: srv?.duration_minutes ?? 60,
+        final_fare_cents: row.final_fare_cents,
         metadata: (row.metadata as Record<string, unknown>) ?? {},
         formattedDate: formatInTimeZone(startDate, tz, "EEE dd MMM yyyy", {
           locale: es,
@@ -213,10 +219,14 @@ export async function POST(request: Request) {
         end_at: slot.endAt,
         occupied_until: slot.occupiedUntil,
         status: "confirmed",
+        source: "manual_phone",
         google_calendar_event_id: calRes.eventId,
         metadata: {
           pickup_address: input.pickupAddress || "Coordinado por teléfono",
+          pickup_coords: input.pickupCoords ?? null,
           dropoff_address: input.dropoffAddress || "Coordinado por teléfono",
+          dropoff_coords: input.dropoffCoords ?? null,
+          stops: input.stops ?? [],
           client_notes: input.clientNotes || "Reserva manual del conductor",
         },
       })

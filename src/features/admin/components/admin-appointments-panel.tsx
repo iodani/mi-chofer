@@ -25,6 +25,7 @@ import {
   Plus,
   Radio,
   Search,
+  Trash2,
   UserX,
   Users,
   XCircle,
@@ -39,6 +40,10 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { PhoneInput } from "@/components/shared/phone-input";
+import {
+  AddressAutocomplete,
+  type AddressValue,
+} from "@/components/shared/address-autocomplete";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -74,10 +79,17 @@ import {
 import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
 
+interface StopItem {
+  address: string;
+  lat?: number | null;
+  lng?: number | null;
+}
+
 interface AdminAppointment {
   id: string;
   start_at: string;
   status: string;
+  source?: string;
   client_name: string;
   client_phone: string;
   client_email: string | null;
@@ -88,7 +100,10 @@ interface AdminAppointment {
   formattedTime: string;
   metadata: {
     pickup_address?: string;
+    pickup_coords?: { lat: number; lng: number } | null;
     dropoff_address?: string;
+    dropoff_coords?: { lat: number; lng: number } | null;
+    stops?: StopItem[];
     flight_number?: string | null;
     passengers?: number;
     client_notes?: string | null;
@@ -152,8 +167,17 @@ export function AdminAppointmentsPanel({
   const [mName, setMName] = useState("");
   const [mPhone, setMPhone] = useState("");
   const [mEmail, setMEmail] = useState("");
-  const [mPickup, setMPickup] = useState("");
-  const [mDropoff, setMDropoff] = useState("");
+  const [mPickup, setMPickup] = useState<AddressValue>({
+    address: "",
+    lat: null,
+    lng: null,
+  });
+  const [mDropoff, setMDropoff] = useState<AddressValue>({
+    address: "",
+    lat: null,
+    lng: null,
+  });
+  const [mStops, setMStops] = useState<AddressValue[]>([]);
   const [mNotes, setMNotes] = useState("");
 
   useEffect(() => {
@@ -252,7 +276,7 @@ export function AdminAppointmentsPanel({
       toast.success(labels[vars.action] || "Actualizado.");
       if (res.calendarWarning) {
         toast.warning(res.calendarWarning);
-        router.refresh(); // Actualiza el indicador rojo/verde arriba
+        router.refresh();
       }
       setReasonTarget(null);
       setActionReason("");
@@ -276,8 +300,23 @@ export function AdminAppointmentsPanel({
           clientName: mName,
           clientPhone: mPhone,
           clientEmail: mEmail,
-          pickupAddress: mPickup,
-          dropoffAddress: mDropoff,
+          pickupAddress: mPickup.address,
+          pickupCoords:
+            mPickup.lat !== null && mPickup.lng !== null
+              ? { lat: mPickup.lat, lng: mPickup.lng }
+              : null,
+          dropoffAddress: mDropoff.address,
+          dropoffCoords:
+            mDropoff.lat !== null && mDropoff.lng !== null
+              ? { lat: mDropoff.lat, lng: mDropoff.lng }
+              : null,
+          stops: mStops
+            .filter((s) => s.address.trim().length >= 3)
+            .map((s) => ({
+              address: s.address.trim(),
+              lat: s.lat,
+              lng: s.lng,
+            })),
           clientNotes: mNotes,
         }),
       });
@@ -296,8 +335,9 @@ export function AdminAppointmentsPanel({
       setMName("");
       setMPhone("");
       setMEmail("");
-      setMPickup("");
-      setMDropoff("");
+      setMPickup({ address: "", lat: null, lng: null });
+      setMDropoff({ address: "", lat: null, lng: null });
+      setMStops([]);
       setMNotes("");
       queryClient.invalidateQueries({ queryKey: ["admin-appointments"] });
       queryClient.invalidateQueries({ queryKey: ["availability"] });
@@ -422,25 +462,70 @@ export function AdminAppointmentsPanel({
         />
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div className="space-y-1">
-          <Label>Recogida</Label>
-          <Input
-            value={mPickup}
-            onChange={(e) => setMPickup(e.target.value)}
-            placeholder="Dirección o aeropuerto"
-            className="h-10 rounded-xl"
+      <div className="space-y-1.5">
+        <Label>Recogida</Label>
+        <AddressAutocomplete
+          value={mPickup}
+          onChange={setMPickup}
+          placeholder="Dirección o aeropuerto..."
+          iconColorClass="text-orange-600"
+        />
+      </div>
+
+      {mStops.map((stop, idx) => (
+        <div key={idx} className="space-y-1">
+          <div className="flex items-center justify-between">
+            <Label>Parada #{idx + 1}</Label>
+            <button
+              type="button"
+              onClick={() =>
+                setMStops((prev) => prev.filter((_, i) => i !== idx))
+              }
+              className="inline-flex items-center gap-1 text-xs text-red-600"
+            >
+              <Trash2 className="h-3 w-3" />
+              Quitar
+            </button>
+          </div>
+          <AddressAutocomplete
+            value={stop}
+            onChange={(next) =>
+              setMStops((prev) =>
+                prev.map((item, i) => (i === idx ? next : item))
+              )
+            }
+            placeholder="Dirección de parada..."
+            iconColorClass="text-amber-500"
           />
         </div>
-        <div className="space-y-1">
-          <Label>Destino</Label>
-          <Input
-            value={mDropoff}
-            onChange={(e) => setMDropoff(e.target.value)}
-            placeholder="Destino"
-            className="h-10 rounded-xl"
-          />
-        </div>
+      ))}
+
+      {mStops.length < 5 && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() =>
+            setMStops((prev) => [
+              ...prev,
+              { address: "", lat: null, lng: null },
+            ])
+          }
+          className="rounded-full text-xs"
+        >
+          <Plus className="mr-1 h-3.5 w-3.5 text-orange-600" />
+          Agregar parada
+        </Button>
+      )}
+
+      <div className="space-y-1.5">
+        <Label>Destino</Label>
+        <AddressAutocomplete
+          value={mDropoff}
+          onChange={setMDropoff}
+          placeholder="Destino final..."
+          iconColorClass="text-emerald-600"
+        />
       </div>
 
       <div className="space-y-1">
@@ -458,7 +543,6 @@ export function AdminAppointmentsPanel({
 
   return (
     <div className="space-y-5">
-      {/* KPIS + ESTADO REALTIME + BOTÓN RESERVA MANUAL */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <Card className="rounded-2xl border-slate-200 bg-white py-3 shadow-xs">
           <CardContent className="px-4 py-0">
@@ -503,7 +587,6 @@ export function AdminAppointmentsPanel({
         </div>
       </div>
 
-      {/* PESTAÑAS DE ESTADO */}
       <div className="grid grid-cols-3 gap-1 rounded-2xl bg-slate-200/70 p-1">
         {[
           { key: "pending", label: "Pendientes", count: kpis.pendingCount },
@@ -535,7 +618,6 @@ export function AdminAppointmentsPanel({
         ))}
       </div>
 
-      {/* FILTROS, BÚSQUEDA Y ORDENAMIENTO */}
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-[200px] flex-1">
           <Search className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -590,7 +672,6 @@ export function AdminAppointmentsPanel({
         </Button>
       </div>
 
-      {/* LISTADO PAGINADO */}
       {isLoading ? (
         <div className="space-y-3">
           {[1, 2, 3].map((n) => (
@@ -620,14 +701,18 @@ export function AdminAppointmentsPanel({
                             ? "border-0 bg-amber-100 text-amber-800"
                             : appt.status === "confirmed"
                               ? "border-0 bg-emerald-100 text-emerald-800"
-                              : "border-0 bg-slate-100 text-slate-700"
+                              : appt.status === "in_progress"
+                                ? "border-0 bg-blue-100 text-blue-800"
+                                : "border-0 bg-slate-100 text-slate-700"
                         }
                       >
                         {appt.status === "pending_approval"
                           ? "Por aprobar"
                           : appt.status === "confirmed"
                             ? "Confirmado"
-                            : appt.status}
+                            : appt.status === "in_progress"
+                              ? "En curso"
+                              : appt.status}
                       </Badge>
                       <span className="font-mono text-xs text-slate-500">
                         {appt.duration_minutes} min
@@ -658,6 +743,16 @@ export function AdminAppointmentsPanel({
                       {appt.metadata.pickup_address || "-"}
                     </span>
                   </p>
+                  {appt.metadata.stops &&
+                    appt.metadata.stops.length > 0 &&
+                    appt.metadata.stops.map((st, idx) => (
+                      <p key={idx} className="flex items-start gap-1.5">
+                        <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
+                        <span>
+                          <strong>Parada {idx + 1}:</strong> {st.address}
+                        </span>
+                      </p>
+                    ))}
                   <p className="flex items-start gap-1.5">
                     <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
                     <span>
@@ -741,7 +836,7 @@ export function AdminAppointmentsPanel({
                   </div>
                 )}
 
-                {appt.status === "confirmed" && (
+                {["confirmed", "in_progress"].includes(appt.status) && (
                   <div className="flex flex-wrap gap-2 pt-1">
                     <Button
                       type="button"

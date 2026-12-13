@@ -22,6 +22,14 @@ export interface PublicBusiness {
   metadata: BusinessMetadata;
 }
 
+export interface PricingConfig {
+  base_fare_cents?: number;
+  per_mile_cents?: number;
+  per_minute_cents?: number;
+  multiplier?: number;
+  service_surcharge_cents?: number;
+}
+
 export interface PublicService {
   id: string;
   name: string;
@@ -29,4 +37,6 @@ export interface PublicService {
   duration_minutes: number;
   price_cents: number | null;
   currency: string | null;
+  pricing_mode?: "fixed" | "metered" | "metered_custom";
+  pricing_config?: PricingConfig;
 }

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { internationalPhoneSchema } from "@/features/profile/schemas";
+import { coordsSchema, stopPointSchema } from "@/features/booking/schemas";
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -27,7 +28,10 @@ export const adminManualBookingSchema = z.object({
     .optional()
     .or(z.literal("")),
   pickupAddress: z.string().trim().max(200).optional().default(""),
+  pickupCoords: coordsSchema,
   dropoffAddress: z.string().trim().max(200).optional().default(""),
+  dropoffCoords: coordsSchema,
+  stops: z.array(stopPointSchema).max(5).optional().default([]),
   clientNotes: z.string().trim().max(400).optional().default(""),
 });
 

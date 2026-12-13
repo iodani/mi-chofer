@@ -50,7 +50,7 @@ export async function GET(request: Request) {
 
     if (scope === "active") {
       query = query
-        .in("status", ["pending_approval", "confirmed"])
+        .in("status", ["pending_approval", "confirmed", "in_progress"])
         .gte("start_at", nowIso);
     } else {
       query = query.or(
@@ -200,9 +200,13 @@ export async function POST(request: Request) {
         end_at: selectedSlot.endAt,
         occupied_until: selectedSlot.occupiedUntil,
         status: initialStatus,
+        source: "web",
         metadata: {
           pickup_address: input.pickupAddress,
+          pickup_coords: input.pickupCoords ?? null,
           dropoff_address: input.dropoffAddress,
+          dropoff_coords: input.dropoffCoords ?? null,
+          stops: input.stops ?? [],
           flight_number: input.flightNumber || null,
           passengers: input.passengers,
           client_notes: input.clientNotes || null,
