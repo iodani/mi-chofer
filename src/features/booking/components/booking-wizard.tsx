@@ -13,6 +13,7 @@ import {
   CalendarDays,
   CheckCircle2,
   Clock,
+  Eye,
   Loader2,
   Navigation,
   Plane,
@@ -28,10 +29,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { PhoneInput } from "@/components/shared/phone-input";
-import {
-  AddressAutocomplete,
-  type AddressValue,
-} from "@/components/shared/address-autocomplete";
+import { type AddressValue } from "@/components/shared/address-autocomplete";
+import { AddressField } from "@/components/shared/address-field";
+import { RoutePreviewModal } from "@/components/shared/route-preview-modal";
 import { buildGoogleMapsRouteUrl } from "@/features/maps/route-helpers";
 import type { PublicService } from "@/features/business/types";
 import { cn } from "@/lib/utils";
@@ -108,6 +108,7 @@ export function BookingWizard({
   const [flightNumber, setFlightNumber] = useState("");
   const [passengers, setPassengers] = useState("1");
   const [clientNotes, setClientNotes] = useState("");
+  const [routePreviewOpen, setRoutePreviewOpen] = useState(false);
 
   const [createdId, setCreatedId] = useState<string | null>(null);
 
@@ -133,7 +134,6 @@ export function BookingWizard({
 
   const slots = availability?.slots ?? [];
 
-  // Puntos con coordenadas GPS para calcular distancia estimada con OSRM
   const routePoints = [
     pickup.lat !== null && pickup.lng !== null
       ? { lat: pickup.lat, lng: pickup.lng }
@@ -298,7 +298,6 @@ export function BookingWizard({
   return (
     <LazyMotion features={domAnimation}>
       <div className="space-y-6">
-        {/* INDICADOR DE PROGRESO (3 PASOS) */}
         <div className="grid grid-cols-3 gap-2">
           {[
             { num: 1, label: "Servicio" },
@@ -344,7 +343,6 @@ export function BookingWizard({
           })}
         </div>
 
-        {/* PASO 1 */}
         {step === 1 && (
           <m.div
             key="step-1"
@@ -403,7 +401,6 @@ export function BookingWizard({
           </m.div>
         )}
 
-        {/* PASO 2 */}
         {step === 2 && (
           <m.div
             key="step-2"
@@ -506,7 +503,6 @@ export function BookingWizard({
           </m.div>
         )}
 
-        {/* PASO 3: PHOTON AUTOCOMPLETE + PARADAS + ESTIMADO OSRM + PRUEBA EN GOOGLE MAPS */}
         {step === 3 && (
           <m.form
             key="step-3"
@@ -543,17 +539,17 @@ export function BookingWizard({
 
                 <div className="space-y-1.5">
                   <Label htmlFor="pickup">Dirección de recogida *</Label>
-                  <AddressAutocomplete
+                  <AddressField
                     id="pickup"
                     required
                     value={pickup}
                     onChange={setPickup}
                     placeholder="Busca calle, hotel o aeropuerto..."
                     iconColorClass="text-orange-600"
+                    mapTitle="Seleccionar punto de recogida"
                   />
                 </div>
 
-                {/* PARADAS INTERMEDIAS OPCIONALES */}
                 {stops.map((stop, idx) => (
                   <div key={idx} className="space-y-1.5">
                     <div className="flex items-center justify-between">
@@ -569,7 +565,7 @@ export function BookingWizard({
                         Quitar
                       </button>
                     </div>
-                    <AddressAutocomplete
+                    <AddressField
                       value={stop}
                       onChange={(next) => {
                         setStops((prev) =>
@@ -578,6 +574,7 @@ export function BookingWizard({
                       }}
                       placeholder="Dirección de parada..."
                       iconColorClass="text-amber-500"
+                      mapTitle={`Seleccionar parada #${idx + 1}`}
                     />
                   </div>
                 ))}
@@ -602,13 +599,14 @@ export function BookingWizard({
 
                 <div className="space-y-1.5">
                   <Label htmlFor="dropoff">Dirección de destino *</Label>
-                  <AddressAutocomplete
+                  <AddressField
                     id="dropoff"
                     required
                     value={dropoff}
                     onChange={setDropoff}
                     placeholder="Busca tu destino..."
                     iconColorClass="text-emerald-600"
+                    mapTitle="Seleccionar destino"
                   />
                 </div>
 
@@ -663,7 +661,6 @@ export function BookingWizard({
               </CardContent>
             </Card>
 
-            {/* RESUMEN + DISTANCIA ESTIMADA OSRM + PRUEBA DE RUTA GOOGLE MAPS */}
             <div className="space-y-2 rounded-2xl bg-slate-900 p-4 text-sm text-white">
               <p className="text-xs font-semibold tracking-wider text-orange-400 uppercase">
                 Resumen · {businessName}
@@ -689,17 +686,30 @@ export function BookingWizard({
                 </p>
               )}
 
-              {previewMapsUrl && (
-                <div className="pt-1">
-                  <a
-                    href={previewMapsUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3.5 py-1.5 text-xs font-semibold text-orange-300 transition-colors hover:bg-white/20"
-                  >
-                    <Navigation className="h-3.5 w-3.5" />
-                    Probar ruta en Google Maps
-                  </a>
+              {(routePoints.length >= 2 || previewMapsUrl) && (
+                <div className="flex flex-wrap gap-2 pt-1">
+                  {routePoints.length >= 2 && (
+                    <button
+                      type="button"
+                      onClick={() => setRoutePreviewOpen(true)}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-orange-600 px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-orange-700"
+                    >
+                      <Eye className="h-3.5 w-3.5" />
+                      Ver ruta en mapa
+                    </button>
+                  )}
+
+                  {previewMapsUrl && (
+                    <a
+                      href={previewMapsUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3.5 py-1.5 text-xs font-semibold text-orange-300 transition-colors hover:bg-white/20"
+                    >
+                      <Navigation className="h-3.5 w-3.5" />
+                      Google Maps
+                    </a>
+                  )}
                 </div>
               )}
             </div>
@@ -733,6 +743,15 @@ export function BookingWizard({
             </div>
           </m.form>
         )}
+
+        <RoutePreviewModal
+          open={routePreviewOpen}
+          onOpenChange={setRoutePreviewOpen}
+          pickup={pickup}
+          stops={stops}
+          dropoff={dropoff}
+          title="Vista previa de tu ruta"
+        />
       </div>
     </LazyMotion>
   );

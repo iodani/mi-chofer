@@ -39,6 +39,7 @@ export function AddressAutocomplete({
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [skipNextFetch, setSkipNextFetch] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -56,6 +57,10 @@ export function AddressAutocomplete({
   useEffect(() => {
     if (skipNextFetch) {
       setSkipNextFetch(false);
+      return;
+    }
+
+    if (document.activeElement !== inputRef.current) {
       return;
     }
 
@@ -77,7 +82,9 @@ export function AddressAutocomplete({
         const data = (await res.json()) as { suggestions?: Suggestion[] };
         const list = data.suggestions ?? [];
         setSuggestions(list);
-        setOpen(list.length > 0);
+        if (document.activeElement === inputRef.current) {
+          setOpen(list.length > 0);
+        }
       } catch {
         // Ignorar abortos al escribir rápido
       } finally {
@@ -94,7 +101,10 @@ export function AddressAutocomplete({
   const hasCoords = value.lat !== null && value.lng !== null;
 
   return (
-    <div ref={containerRef} className="relative space-y-1">
+    <div
+      ref={containerRef}
+      className={cn("relative space-y-1", open && "z-30")}
+    >
       <div className="relative">
         <MapPin
           className={cn(
@@ -103,12 +113,12 @@ export function AddressAutocomplete({
           )}
         />
         <Input
+          ref={inputRef}
           id={id}
           required={required}
           value={value.address}
           onChange={(e) => {
             const text = e.target.value;
-            // Si borra todo, limpiamos coordenadas; si solo edita detalles, las conservamos
             onChange({
               address: text,
               lat: text.trim().length === 0 ? null : value.lat,
@@ -131,12 +141,13 @@ export function AddressAutocomplete({
       {hasCoords && (
         <p className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-600">
           <CheckCircle2 className="h-3 w-3" />
-          Ubicación GPS capturada (puedes editar detalles exactos en el texto)
+          Ubicación GPS capturada ({value.lat?.toFixed(4)},{" "}
+          {value.lng?.toFixed(4)})
         </p>
       )}
 
       {open && suggestions.length > 0 && (
-        <div className="absolute z-50 mt-1 max-h-56 w-full overflow-y-auto rounded-2xl border border-slate-200 bg-white p-1.5 shadow-lg">
+        <div className="absolute z-30 mt-1 max-h-56 w-full overflow-y-auto rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl">
           {suggestions.map((item) => (
             <button
               key={`${item.label}-${item.lat}-${item.lng}`}

@@ -20,7 +20,7 @@ export async function POST(request: Request) {
 
     if (!parsed.success) {
       return NextResponse.json(
-        { distanceMiles: null, durationMinutes: null },
+        { distanceMiles: null, durationMinutes: null, routeCoords: [] },
         { status: 400 }
       );
     }
@@ -30,28 +30,49 @@ export async function POST(request: Request) {
       .join(";");
 
     const res = await fetch(
-      `https://router.project-osrm.org/route/v1/driving/${coordsPath}?overview=false`,
+      `https://router.project-osrm.org/route/v1/driving/${coordsPath}?overview=full&geometries=geojson`,
       { cache: "no-store" }
     );
 
     if (!res.ok) {
-      return NextResponse.json({ distanceMiles: null, durationMinutes: null });
+      return NextResponse.json({
+        distanceMiles: null,
+        durationMinutes: null,
+        routeCoords: [],
+      });
     }
 
     const data = (await res.json()) as {
-      routes?: Array<{ distance: number; duration: number }>;
+      routes?: Array<{
+        distance: number;
+        duration: number;
+        geometry?: { coordinates?: Array<[number, number]> };
+      }>;
     };
 
     const route = data.routes?.[0];
     if (!route) {
-      return NextResponse.json({ distanceMiles: null, durationMinutes: null });
+      return NextResponse.json({
+        distanceMiles: null,
+        durationMinutes: null,
+        routeCoords: [],
+      });
     }
 
     const distanceMiles = Number((route.distance / 1609.344).toFixed(1));
     const durationMinutes = Math.max(1, Math.round(route.duration / 60));
 
-    return NextResponse.json({ distanceMiles, durationMinutes });
+    // OSRM GeoJSON viene como [lng, lat] -> Leaflet usa [lat, lng]
+    const routeCoords: Array<[number, number]> = (
+      route.geometry?.coordinates ?? []
+    ).map(([lng, lat]) => [lat, lng]);
+
+    return NextResponse.json({ distanceMiles, durationMinutes, routeCoords });
   } catch {
-    return NextResponse.json({ distanceMiles: null, durationMinutes: null });
+    return NextResponse.json({
+      distanceMiles: null,
+      durationMinutes: null,
+      routeCoords: [],
+    });
   }
 }

@@ -17,6 +17,7 @@ import {
   CheckCheck,
   CheckCircle2,
   Clock,
+  Eye,
   Loader2,
   MapPin,
   MessageCircle,
@@ -41,10 +42,9 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { PhoneInput } from "@/components/shared/phone-input";
-import {
-  AddressAutocomplete,
-  type AddressValue,
-} from "@/components/shared/address-autocomplete";
+import { type AddressValue } from "@/components/shared/address-autocomplete";
+import { AddressField } from "@/components/shared/address-field";
+import { RoutePreviewModal } from "@/components/shared/route-preview-modal";
 import { buildGoogleMapsRouteUrl } from "@/features/maps/route-helpers";
 import {
   AlertDialog,
@@ -153,6 +153,8 @@ export function AdminAppointmentsPanel({
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("asc");
   const [page, setPage] = useState(1);
   const [realtimeConnected, setRealtimeConnected] = useState(false);
+
+  const [previewAppt, setPreviewAppt] = useState<AdminAppointment | null>(null);
 
   const [reasonTarget, setReasonTarget] = useState<{
     appt: AdminAppointment;
@@ -466,11 +468,12 @@ export function AdminAppointmentsPanel({
 
       <div className="space-y-1.5">
         <Label>Recogida</Label>
-        <AddressAutocomplete
+        <AddressField
           value={mPickup}
           onChange={setMPickup}
           placeholder="Dirección o aeropuerto..."
           iconColorClass="text-orange-600"
+          mapTitle="Recogida en el mapa"
         />
       </div>
 
@@ -489,7 +492,7 @@ export function AdminAppointmentsPanel({
               Quitar
             </button>
           </div>
-          <AddressAutocomplete
+          <AddressField
             value={stop}
             onChange={(next) =>
               setMStops((prev) =>
@@ -498,6 +501,7 @@ export function AdminAppointmentsPanel({
             }
             placeholder="Dirección de parada..."
             iconColorClass="text-amber-500"
+            mapTitle={`Parada #${idx + 1} en el mapa`}
           />
         </div>
       ))}
@@ -522,11 +526,12 @@ export function AdminAppointmentsPanel({
 
       <div className="space-y-1.5">
         <Label>Destino</Label>
-        <AddressAutocomplete
+        <AddressField
           value={mDropoff}
           onChange={setMDropoff}
           placeholder="Destino final..."
           iconColorClass="text-emerald-600"
+          mapTitle="Destino en el mapa"
         />
       </div>
 
@@ -803,7 +808,7 @@ export function AdminAppointmentsPanel({
                     )}
                   </div>
 
-                  {/* CONTACTO + INICIAR RUTA GOOGLE MAPS */}
+                  {/* CONTACTO + VER RUTA IN-APP + NAVEGAR GOOGLE MAPS */}
                   <div className="flex flex-wrap gap-2">
                     <a
                       href={`tel:${appt.client_phone}`}
@@ -821,6 +826,22 @@ export function AdminAppointmentsPanel({
                       <MessageCircle className="h-3.5 w-3.5" />
                       WhatsApp
                     </a>
+
+                    {["confirmed", "in_progress", "pending_approval"].includes(
+                      appt.status
+                    ) &&
+                      appt.metadata.pickup_coords &&
+                      appt.metadata.dropoff_coords && (
+                        <button
+                          type="button"
+                          onClick={() => setPreviewAppt(appt)}
+                          className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-orange-400 hover:text-orange-700"
+                        >
+                          <Eye className="h-3.5 w-3.5 text-orange-600" />
+                          Ver ruta
+                        </button>
+                      )}
+
                     {mapsHref &&
                       ["confirmed", "in_progress"].includes(appt.status) && (
                         <a
@@ -1017,6 +1038,23 @@ export function AdminAppointmentsPanel({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <RoutePreviewModal
+        open={!!previewAppt}
+        onOpenChange={(open) => !open && setPreviewAppt(null)}
+        title={`Ruta · ${previewAppt?.client_name ?? ""}`}
+        pickup={{
+          address: previewAppt?.metadata.pickup_address,
+          lat: previewAppt?.metadata.pickup_coords?.lat,
+          lng: previewAppt?.metadata.pickup_coords?.lng,
+        }}
+        stops={previewAppt?.metadata.stops ?? []}
+        dropoff={{
+          address: previewAppt?.metadata.dropoff_address,
+          lat: previewAppt?.metadata.dropoff_coords?.lat,
+          lng: previewAppt?.metadata.dropoff_coords?.lng,
+        }}
+      />
 
       {isMobile ? (
         <Drawer open={manualOpen} onOpenChange={setManualOpen}>
