@@ -20,6 +20,7 @@ import {
   Loader2,
   MapPin,
   MessageCircle,
+  Navigation,
   Phone,
   Plane,
   Plus,
@@ -44,6 +45,7 @@ import {
   AddressAutocomplete,
   type AddressValue,
 } from "@/components/shared/address-autocomplete";
+import { buildGoogleMapsRouteUrl } from "@/features/maps/route-helpers";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -686,207 +688,236 @@ export function AdminAppointmentsPanel({
         </Card>
       ) : (
         <div className={cn("space-y-3", isFetching && "opacity-75")}>
-          {items.map((appt) => (
-            <Card
-              key={appt.id}
-              className="rounded-2xl border-slate-200 bg-white py-4 shadow-xs"
-            >
-              <CardContent className="space-y-3 px-4 py-0 sm:px-5">
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Badge
-                        className={
-                          appt.status === "pending_approval"
-                            ? "border-0 bg-amber-100 text-amber-800"
+          {items.map((appt) => {
+            const mapsHref = buildGoogleMapsRouteUrl({
+              pickup: {
+                address: appt.metadata.pickup_address,
+                lat: appt.metadata.pickup_coords?.lat,
+                lng: appt.metadata.pickup_coords?.lng,
+              },
+              stops: appt.metadata.stops ?? [],
+              dropoff: {
+                address: appt.metadata.dropoff_address,
+                lat: appt.metadata.dropoff_coords?.lat,
+                lng: appt.metadata.dropoff_coords?.lng,
+              },
+            });
+
+            return (
+              <Card
+                key={appt.id}
+                className="rounded-2xl border-slate-200 bg-white py-4 shadow-xs"
+              >
+                <CardContent className="space-y-3 px-4 py-0 sm:px-5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge
+                          className={
+                            appt.status === "pending_approval"
+                              ? "border-0 bg-amber-100 text-amber-800"
+                              : appt.status === "confirmed"
+                                ? "border-0 bg-emerald-100 text-emerald-800"
+                                : appt.status === "in_progress"
+                                  ? "border-0 bg-blue-100 text-blue-800"
+                                  : "border-0 bg-slate-100 text-slate-700"
+                          }
+                        >
+                          {appt.status === "pending_approval"
+                            ? "Por aprobar"
                             : appt.status === "confirmed"
-                              ? "border-0 bg-emerald-100 text-emerald-800"
+                              ? "Confirmado"
                               : appt.status === "in_progress"
-                                ? "border-0 bg-blue-100 text-blue-800"
-                                : "border-0 bg-slate-100 text-slate-700"
-                        }
-                      >
-                        {appt.status === "pending_approval"
-                          ? "Por aprobar"
-                          : appt.status === "confirmed"
-                            ? "Confirmado"
-                            : appt.status === "in_progress"
-                              ? "En curso"
-                              : appt.status}
-                      </Badge>
-                      <span className="font-mono text-xs text-slate-500">
-                        {appt.duration_minutes} min
-                      </span>
-                    </div>
-                    <h3 className="mt-1 text-base font-bold text-slate-900">
-                      {appt.client_name} · {appt.service_name}
-                    </h3>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm font-semibold text-slate-800">
-                  <span className="flex items-center gap-1.5">
-                    <CalendarIcon className="h-4 w-4 text-orange-600" />
-                    {appt.formattedDate}
-                  </span>
-                  <span className="flex items-center gap-1.5 font-mono text-xs sm:text-sm">
-                    <Clock className="h-4 w-4 text-orange-600" />
-                    {appt.formattedTime}
-                  </span>
-                </div>
-
-                <div className="space-y-1 rounded-xl bg-slate-50 p-3 text-xs text-slate-700 sm:text-sm">
-                  <p className="flex items-start gap-1.5">
-                    <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-orange-600" />
-                    <span>
-                      <strong>Recogida:</strong>{" "}
-                      {appt.metadata.pickup_address || "-"}
-                    </span>
-                  </p>
-                  {appt.metadata.stops &&
-                    appt.metadata.stops.length > 0 &&
-                    appt.metadata.stops.map((st, idx) => (
-                      <p key={idx} className="flex items-start gap-1.5">
-                        <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
-                        <span>
-                          <strong>Parada {idx + 1}:</strong> {st.address}
+                                ? "En curso"
+                                : appt.status}
+                        </Badge>
+                        <span className="font-mono text-xs text-slate-500">
+                          {appt.duration_minutes} min
                         </span>
-                      </p>
-                    ))}
-                  <p className="flex items-start gap-1.5">
-                    <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
-                    <span>
-                      <strong>Destino:</strong>{" "}
-                      {appt.metadata.dropoff_address || "-"}
+                      </div>
+                      <h3 className="mt-1 text-base font-bold text-slate-900">
+                        {appt.client_name} · {appt.service_name}
+                      </h3>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm font-semibold text-slate-800">
+                    <span className="flex items-center gap-1.5">
+                      <CalendarIcon className="h-4 w-4 text-orange-600" />
+                      {appt.formattedDate}
                     </span>
-                  </p>
-                  <div className="flex flex-wrap gap-x-4 gap-y-1 pt-0.5 text-xs text-slate-600">
-                    {appt.metadata.flight_number && (
-                      <span className="flex items-center gap-1">
-                        <Plane className="h-3.5 w-3.5" />
-                        Vuelo: {appt.metadata.flight_number}
+                    <span className="flex items-center gap-1.5 font-mono text-xs sm:text-sm">
+                      <Clock className="h-4 w-4 text-orange-600" />
+                      {appt.formattedTime}
+                    </span>
+                  </div>
+
+                  <div className="space-y-1 rounded-xl bg-slate-50 p-3 text-xs text-slate-700 sm:text-sm">
+                    <p className="flex items-start gap-1.5">
+                      <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-orange-600" />
+                      <span>
+                        <strong>Recogida:</strong>{" "}
+                        {appt.metadata.pickup_address || "-"}
                       </span>
-                    )}
-                    {appt.metadata.passengers && (
-                      <span className="flex items-center gap-1">
-                        <Users className="h-3.5 w-3.5" />
-                        {appt.metadata.passengers} pasajero(s)
+                    </p>
+                    {appt.metadata.stops &&
+                      appt.metadata.stops.length > 0 &&
+                      appt.metadata.stops.map((st, idx) => (
+                        <p key={idx} className="flex items-start gap-1.5">
+                          <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
+                          <span>
+                            <strong>Parada {idx + 1}:</strong> {st.address}
+                          </span>
+                        </p>
+                      ))}
+                    <p className="flex items-start gap-1.5">
+                      <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                      <span>
+                        <strong>Destino:</strong>{" "}
+                        {appt.metadata.dropoff_address || "-"}
                       </span>
+                    </p>
+                    <div className="flex flex-wrap gap-x-4 gap-y-1 pt-0.5 text-xs text-slate-600">
+                      {appt.metadata.flight_number && (
+                        <span className="flex items-center gap-1">
+                          <Plane className="h-3.5 w-3.5" />
+                          Vuelo: {appt.metadata.flight_number}
+                        </span>
+                      )}
+                      {appt.metadata.passengers && (
+                        <span className="flex items-center gap-1">
+                          <Users className="h-3.5 w-3.5" />
+                          {appt.metadata.passengers} pasajero(s)
+                        </span>
+                      )}
+                    </div>
+                    {appt.metadata.client_notes && (
+                      <p className="pt-1 text-xs text-slate-500 italic">
+                        Nota: &ldquo;{appt.metadata.client_notes}&rdquo;
+                      </p>
+                    )}
+                    {appt.cancellation_reason && (
+                      <p className="pt-1 text-xs text-red-600 italic">
+                        Motivo: {appt.cancellation_reason}
+                      </p>
                     )}
                   </div>
-                  {appt.metadata.client_notes && (
-                    <p className="pt-1 text-xs text-slate-500 italic">
-                      Nota: &ldquo;{appt.metadata.client_notes}&rdquo;
-                    </p>
-                  )}
-                  {appt.cancellation_reason && (
-                    <p className="pt-1 text-xs text-red-600 italic">
-                      Motivo: {appt.cancellation_reason}
-                    </p>
-                  )}
-                </div>
 
-                <div className="flex flex-wrap gap-2">
-                  <a
-                    href={`tel:${appt.client_phone}`}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                  >
-                    <Phone className="h-3.5 w-3.5" />
-                    {appt.client_phone}
-                  </a>
-                  <a
-                    href={buildWhatsAppHref(appt)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700 hover:bg-emerald-100"
-                  >
-                    <MessageCircle className="h-3.5 w-3.5" />
-                    WhatsApp
-                  </a>
-                </div>
-
-                {appt.status === "pending_approval" && (
-                  <div className="flex gap-2 pt-1">
-                    <Button
-                      type="button"
-                      disabled={actionMutation.isPending}
-                      onClick={() =>
-                        actionMutation.mutate({
-                          id: appt.id,
-                          action: "confirm",
-                        })
-                      }
-                      className="h-10 flex-1 rounded-full bg-emerald-600 text-white hover:bg-emerald-700"
+                  {/* CONTACTO + INICIAR RUTA GOOGLE MAPS */}
+                  <div className="flex flex-wrap gap-2">
+                    <a
+                      href={`tel:${appt.client_phone}`}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
                     >
-                      <CheckCircle2 className="mr-1.5 h-4 w-4" />
-                      Aprobar
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      disabled={actionMutation.isPending}
-                      onClick={() =>
-                        setReasonTarget({ appt, action: "reject" })
-                      }
-                      className="h-10 flex-1 rounded-full text-red-600 hover:bg-red-50"
+                      <Phone className="h-3.5 w-3.5" />
+                      {appt.client_phone}
+                    </a>
+                    <a
+                      href={buildWhatsAppHref(appt)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700 hover:bg-emerald-100"
                     >
-                      <XCircle className="mr-1.5 h-4 w-4" />
-                      Rechazar
-                    </Button>
+                      <MessageCircle className="h-3.5 w-3.5" />
+                      WhatsApp
+                    </a>
+                    {mapsHref &&
+                      ["confirmed", "in_progress"].includes(appt.status) && (
+                        <a
+                          href={mapsHref}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 rounded-full border border-orange-200 bg-orange-50 px-3 py-1.5 text-xs font-semibold text-orange-700 hover:bg-orange-100"
+                        >
+                          <Navigation className="h-3.5 w-3.5" />
+                          Iniciar Ruta
+                        </a>
+                      )}
                   </div>
-                )}
 
-                {["confirmed", "in_progress"].includes(appt.status) && (
-                  <div className="flex flex-wrap gap-2 pt-1">
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      disabled={actionMutation.isPending}
-                      onClick={() =>
-                        actionMutation.mutate({
-                          id: appt.id,
-                          action: "complete",
-                        })
-                      }
-                      className="flex-1 rounded-full"
-                    >
-                      <CheckCheck className="mr-1 h-4 w-4 text-blue-600" />
-                      Completado
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      disabled={actionMutation.isPending}
-                      onClick={() =>
-                        actionMutation.mutate({
-                          id: appt.id,
-                          action: "no_show",
-                        })
-                      }
-                      className="rounded-full text-slate-600"
-                    >
-                      <UserX className="mr-1 h-4 w-4" />
-                      No asistió
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      disabled={actionMutation.isPending}
-                      onClick={() =>
-                        setReasonTarget({ appt, action: "cancel" })
-                      }
-                      className="rounded-full text-red-600 hover:bg-red-50"
-                    >
-                      Cancelar
-                    </Button>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-          ))}
+                  {appt.status === "pending_approval" && (
+                    <div className="flex gap-2 pt-1">
+                      <Button
+                        type="button"
+                        disabled={actionMutation.isPending}
+                        onClick={() =>
+                          actionMutation.mutate({
+                            id: appt.id,
+                            action: "confirm",
+                          })
+                        }
+                        className="h-10 flex-1 rounded-full bg-emerald-600 text-white hover:bg-emerald-700"
+                      >
+                        <CheckCircle2 className="mr-1.5 h-4 w-4" />
+                        Aprobar
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        disabled={actionMutation.isPending}
+                        onClick={() =>
+                          setReasonTarget({ appt, action: "reject" })
+                        }
+                        className="h-10 flex-1 rounded-full text-red-600 hover:bg-red-50"
+                      >
+                        <XCircle className="mr-1.5 h-4 w-4" />
+                        Rechazar
+                      </Button>
+                    </div>
+                  )}
+
+                  {["confirmed", "in_progress"].includes(appt.status) && (
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={actionMutation.isPending}
+                        onClick={() =>
+                          actionMutation.mutate({
+                            id: appt.id,
+                            action: "complete",
+                          })
+                        }
+                        className="flex-1 rounded-full"
+                      >
+                        <CheckCheck className="mr-1 h-4 w-4 text-blue-600" />
+                        Completado
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={actionMutation.isPending}
+                        onClick={() =>
+                          actionMutation.mutate({
+                            id: appt.id,
+                            action: "no_show",
+                          })
+                        }
+                        className="rounded-full text-slate-600"
+                      >
+                        <UserX className="mr-1 h-4 w-4" />
+                        No asistió
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={actionMutation.isPending}
+                        onClick={() =>
+                          setReasonTarget({ appt, action: "cancel" })
+                        }
+                        className="rounded-full text-red-600 hover:bg-red-50"
+                      >
+                        Cancelar
+                      </Button>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            );
+          })}
         </div>
       )}
 

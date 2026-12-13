@@ -14,6 +14,7 @@ import {
   CheckCircle2,
   Clock,
   Loader2,
+  Navigation,
   Plane,
   Plus,
   Trash2,
@@ -31,6 +32,7 @@ import {
   AddressAutocomplete,
   type AddressValue,
 } from "@/components/shared/address-autocomplete";
+import { buildGoogleMapsRouteUrl } from "@/features/maps/route-helpers";
 import type { PublicService } from "@/features/business/types";
 import { cn } from "@/lib/utils";
 
@@ -130,6 +132,41 @@ export function BookingWizard({
   });
 
   const slots = availability?.slots ?? [];
+
+  // Puntos con coordenadas GPS para calcular distancia estimada con OSRM
+  const routePoints = [
+    pickup.lat !== null && pickup.lng !== null
+      ? { lat: pickup.lat, lng: pickup.lng }
+      : null,
+    ...stops
+      .filter((s) => s.lat !== null && s.lng !== null)
+      .map((s) => ({ lat: s.lat!, lng: s.lng! })),
+    dropoff.lat !== null && dropoff.lng !== null
+      ? { lat: dropoff.lat, lng: dropoff.lng }
+      : null,
+  ].filter((p): p is { lat: number; lng: number } => Boolean(p));
+
+  const { data: routeEstimate, isLoading: loadingEstimate } = useQuery({
+    queryKey: ["route-estimate", routePoints],
+    queryFn: async () => {
+      const res = await fetch("/api/places/estimate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ points: routePoints }),
+      });
+      return (await res.json()) as {
+        distanceMiles: number | null;
+        durationMinutes: number | null;
+      };
+    },
+    enabled: routePoints.length >= 2 && step === 3,
+  });
+
+  const previewMapsUrl = buildGoogleMapsRouteUrl({
+    pickup,
+    stops,
+    dropoff,
+  });
 
   const bookingMutation = useMutation({
     mutationFn: async () => {
@@ -469,7 +506,7 @@ export function BookingWizard({
           </m.div>
         )}
 
-        {/* PASO 3: PHOTON AUTOCOMPLETE + PARADAS INTERMEDIAS */}
+        {/* PASO 3: PHOTON AUTOCOMPLETE + PARADAS + ESTIMADO OSRM + PRUEBA EN GOOGLE MAPS */}
         {step === 3 && (
           <m.form
             key="step-3"
@@ -626,7 +663,8 @@ export function BookingWizard({
               </CardContent>
             </Card>
 
-            <div className="space-y-1 rounded-2xl bg-slate-900 p-4 text-sm text-white">
+            {/* RESUMEN + DISTANCIA ESTIMADA OSRM + PRUEBA DE RUTA GOOGLE MAPS */}
+            <div className="space-y-2 rounded-2xl bg-slate-900 p-4 text-sm text-white">
               <p className="text-xs font-semibold tracking-wider text-orange-400 uppercase">
                 Resumen · {businessName}
               </p>
@@ -637,6 +675,33 @@ export function BookingWizard({
                   : dateKey}{" "}
                 a las <strong>{selectedSlot?.label}</strong>
               </p>
+
+              {loadingEstimate && (
+                <p className="font-mono text-xs text-slate-400">
+                  Calculando distancia estimada...
+                </p>
+              )}
+
+              {routeEstimate?.distanceMiles && (
+                <p className="font-mono text-xs text-emerald-400">
+                  Distancia estimada: ~{routeEstimate.distanceMiles} millas · ~
+                  {routeEstimate.durationMinutes} min en ruta
+                </p>
+              )}
+
+              {previewMapsUrl && (
+                <div className="pt-1">
+                  <a
+                    href={previewMapsUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3.5 py-1.5 text-xs font-semibold text-orange-300 transition-colors hover:bg-white/20"
+                  >
+                    <Navigation className="h-3.5 w-3.5" />
+                    Probar ruta en Google Maps
+                  </a>
+                </div>
+              )}
             </div>
 
             <div className="flex gap-3">
