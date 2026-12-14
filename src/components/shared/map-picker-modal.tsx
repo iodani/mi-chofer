@@ -2,7 +2,8 @@
 
 import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
-import { Loader2, MapPin } from "lucide-react";
+import { Loader2, LocateFixed } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -22,6 +23,7 @@ import {
   AddressAutocomplete,
   type AddressValue,
 } from "@/components/shared/address-autocomplete";
+import { getCurrentLocationAddress } from "@/features/maps/geolocation";
 import { useIsMobile } from "@/hooks/use-mobile";
 
 const LeafletMapCanvas = dynamic(
@@ -32,7 +34,7 @@ const LeafletMapCanvas = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="flex h-[260px] w-full items-center justify-center rounded-2xl border border-slate-200 bg-slate-50 text-xs text-slate-500 sm:h-[320px]">
+      <div className="flex h-[230px] w-full items-center justify-center rounded-2xl border border-slate-200 bg-slate-50 text-xs text-slate-500 sm:h-[260px]">
         <Loader2 className="mr-2 h-4 w-4 animate-spin text-orange-600" />
         Cargando mapa...
       </div>
@@ -40,7 +42,7 @@ const LeafletMapCanvas = dynamic(
   }
 );
 
-const DEFAULT_CENTER = { lat: 25.7617, lng: -80.1918 }; // Miami por defecto
+const DEFAULT_CENTER = { lat: 25.7617, lng: -80.1918 };
 
 interface Props {
   open: boolean;
@@ -60,8 +62,8 @@ export function MapPickerModal({
   const isMobile = useIsMobile();
   const [draft, setDraft] = useState<AddressValue>(initialValue);
   const [resolving, setResolving] = useState(false);
+  const [locating, setLocating] = useState(false);
 
-  // Al abrir el modal, cargar la posición/texto actual en el estado temporal
   useEffect(() => {
     if (open) {
       setDraft({
@@ -90,13 +92,29 @@ export function MapPickerModal({
     }
   };
 
+  const handleUseCurrentLocation = async () => {
+    setLocating(true);
+    try {
+      const current = await getCurrentLocationAddress();
+      setDraft(current);
+      toast.success("Mapa centrado en tu ubicación actual.");
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "No se pudo obtener tu ubicación."
+      );
+    } finally {
+      setLocating(false);
+    }
+  };
+
   const activeLat = draft.lat ?? DEFAULT_CENTER.lat;
   const activeLng = draft.lng ?? DEFAULT_CENTER.lng;
 
   const BodyContent = (
-    <div className="space-y-3">
+    <div className="space-y-2.5">
       <AddressAutocomplete
         value={draft}
+        showCoordsHint={false}
         onChange={(next) => {
           setDraft({
             address: next.address,
@@ -107,28 +125,37 @@ export function MapPickerModal({
         placeholder="Buscar calle o lugar para centrar el mapa..."
       />
 
-      <LeafletMapCanvas
-        lat={activeLat}
-        lng={activeLng}
-        onSelectCoords={handleMapSelectCoords}
-      />
+      <div className="relative">
+        <LeafletMapCanvas
+          lat={activeLat}
+          lng={activeLng}
+          onSelectCoords={handleMapSelectCoords}
+        />
 
-      <div className="flex items-start gap-2 rounded-xl bg-slate-50 p-2.5 text-xs text-slate-600">
-        <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-orange-600" />
-        <div className="min-w-0 flex-1">
-          {resolving ? (
-            <span className="text-slate-400">
-              Obteniendo dirección del punto...
-            </span>
+        <button
+          type="button"
+          disabled={locating}
+          onClick={handleUseCurrentLocation}
+          className="absolute right-3 bottom-3 z-20 inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 shadow-md transition-colors hover:border-orange-400 hover:text-orange-700 disabled:opacity-60"
+        >
+          {locating ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin text-orange-600" />
           ) : (
-            <span className="break-words">
-              {draft.address || "Toca el mapa o arrastra el marcador naranja"}
-            </span>
+            <LocateFixed className="h-3.5 w-3.5 text-orange-600" />
           )}
-          <p className="mt-0.5 font-mono text-[10px] text-slate-400">
-            GPS: {activeLat.toFixed(5)}, {activeLng.toFixed(5)}
-          </p>
-        </div>
+          Mi ubicación
+        </button>
+      </div>
+
+      <div className="flex items-center justify-between gap-2 px-1 text-[11px] text-slate-500">
+        <span>
+          {resolving
+            ? "Actualizando dirección..."
+            : "Arrastra el pin o toca el mapa para ajustar"}
+        </span>
+        <span className="font-mono text-slate-400">
+          {activeLat.toFixed(4)}, {activeLng.toFixed(4)}
+        </span>
       </div>
     </div>
   );
@@ -166,11 +193,11 @@ export function MapPickerModal({
   if (isMobile) {
     return (
       <Drawer open={open} onOpenChange={onOpenChange}>
-        <DrawerContent className="flex max-h-[92vh] flex-col">
+        <DrawerContent className="flex max-h-[90vh] flex-col">
           <DrawerHeader className="shrink-0 pb-2 text-left">
             <DrawerTitle>{title}</DrawerTitle>
             <DrawerDescription>
-              Busca una dirección o arrastra el pin al punto exacto.
+              Busca, usa tu GPS o mueve el pin al punto exacto.
             </DrawerDescription>
           </DrawerHeader>
           <div className="flex-1 overflow-y-auto px-4 pb-2">{BodyContent}</div>
@@ -184,15 +211,15 @@ export function MapPickerModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-xl">
+      <DialogContent className="gap-3 sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>
-            Busca una dirección o arrastra el pin naranja al punto exacto.
+            Busca una dirección, usa tu GPS o arrastra el pin al punto exacto.
           </DialogDescription>
         </DialogHeader>
         {BodyContent}
-        <div className="pt-2">{FooterButtons}</div>
+        <div className="pt-1">{FooterButtons}</div>
       </DialogContent>
     </Dialog>
   );

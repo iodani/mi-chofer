@@ -24,6 +24,7 @@ interface Props {
   placeholder?: string;
   required?: boolean;
   iconColorClass?: string;
+  showCoordsHint?: boolean;
 }
 
 export function AddressAutocomplete({
@@ -33,6 +34,7 @@ export function AddressAutocomplete({
   placeholder = "Escribe calle, hotel o aeropuerto...",
   required = false,
   iconColorClass = "text-orange-600",
+  showCoordsHint = true,
 }: Props) {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -138,7 +140,7 @@ export function AddressAutocomplete({
         )}
       </div>
 
-      {hasCoords && (
+      {showCoordsHint && hasCoords && (
         <p className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-600">
           <CheckCircle2 className="h-3 w-3" />
           Ubicación GPS capturada ({value.lat?.toFixed(4)},{" "}
@@ -147,7 +149,7 @@ export function AddressAutocomplete({
       )}
 
       {open && suggestions.length > 0 && (
-        <div className="absolute z-30 mt-1 max-h-56 w-full overflow-y-auto rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl">
+        <div className="absolute z-30 mt-1 max-h-52 w-full overflow-y-auto rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl">
           {suggestions.map((item) => (
             <button
               key={`${item.label}-${item.lat}-${item.lng}`}

@@ -97,7 +97,7 @@ export function LeafletMapCanvas({ lat, lng, onSelectCoords }: Props) {
   return (
     <div
       ref={containerRef}
-      className="relative isolate z-0 h-[260px] w-full overflow-hidden rounded-2xl border border-slate-200 sm:h-[320px]"
+      className="relative isolate z-0 h-[230px] w-full overflow-hidden rounded-2xl border border-slate-200 sm:h-[260px]"
     />
   );
 }

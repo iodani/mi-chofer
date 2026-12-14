@@ -124,7 +124,7 @@ export function RoutePreviewCanvas({
   return (
     <div
       ref={containerRef}
-      className="relative isolate z-0 h-[280px] w-full overflow-hidden rounded-2xl border border-slate-200 sm:h-[340px]"
+      className="relative isolate z-0 h-[230px] w-full overflow-hidden rounded-2xl border border-slate-200 sm:h-[270px]"
     />
   );
 }
